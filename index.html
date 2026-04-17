@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="tr" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teknik Servis Takip</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'DM Sans', sans-serif; }
+    .toast { animation: slideIn 0.3s ease, fadeOut 0.3s ease 2.7s; }
+    @keyframes slideIn { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+    .card-enter { animation: cardIn 0.25s ease; }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 2px #1e3a5f; }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+ </head>
+ <body class="h-full bg-[#0f1923] text-[#e0e7ee]">
+  <div id="app" class="h-full w-full overflow-auto">
+   <!-- Toast -->
+   <div id="toast-container" class="fixed top-4 right-4 z-50"></div><!-- Header -->
+   <header class="bg-[#162a3e] border-b border-[#1e3a5f] px-6 py-5">
+    <div class="max-w-6xl mx-auto flex items-center justify-between flex-wrap gap-3">
+     <div>
+      <h1 id="site-title" class="text-2xl font-bold text-[#4fc3f7]">Teknik Servis Takip</h1>
+      <p id="subtitle" class="text-sm text-[#7a9bb5] mt-1">Müşteri ve Cihaz Yönetim Paneli</p>
+     </div><button onclick="openForm()" class="bg-[#4fc3f7] hover:bg-[#39b0e4] text-[#0f1923] font-semibold px-5 py-2.5 rounded-lg flex items-center gap-2 transition-colors"> <i data-lucide="plus" style="width:18px;height:18px"></i> Yeni Kayıt </button>
+    </div>
+   </header><!-- Stats -->
+   <div class="max-w-6xl mx-auto px-6 py-5">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+     <div class="bg-[#162a3e] rounded-lg p-4 border border-[#1e3a5f]">
+      <p class="text-xs text-[#7a9bb5]">Toplam</p>
+      <p id="stat-total" class="text-2xl font-bold text-[#4fc3f7]">0</p>
+     </div>
+     <div class="bg-[#162a3e] rounded-lg p-4 border border-[#1e3a5f]">
+      <p class="text-xs text-[#7a9bb5]">Bekliyor</p>
+      <p id="stat-waiting" class="text-2xl font-bold text-yellow-400">0</p>
+     </div>
+     <div class="bg-[#162a3e] rounded-lg p-4 border border-[#1e3a5f]">
+      <p class="text-xs text-[#7a9bb5]">Tamamlandı</p>
+      <p id="stat-done" class="text-2xl font-bold text-emerald-400">0</p>
+     </div>
+     <div class="bg-[#162a3e] rounded-lg p-4 border border-[#1e3a5f]">
+      <p class="text-xs text-[#7a9bb5]">İptal</p>
+      <p id="stat-cancel" class="text-2xl font-bold text-red-400">0</p>
+     </div>
+    </div>
+   </div><!-- Search & Filter -->
+   <div class="max-w-6xl mx-auto px-6 pb-3 flex flex-wrap gap-3">
+    <div class="relative flex-1 min-w-[200px]">
+     <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#7a9bb5]" style="width:16px;height:16px"></i> <input id="search-input" type="text" placeholder="Müşteri veya model ara..." oninput="renderList()" class="w-full bg-[#162a3e] border border-[#1e3a5f] rounded-lg pl-10 pr-4 py-2.5 text-sm text-[#e0e7ee] placeholder-[#5a7a94]">
+    </div><select id="filter-status" onchange="renderList()" class="bg-[#162a3e] border border-[#1e3a5f] rounded-lg px-4 py-2.5 text-sm text-[#e0e7ee]"> <option value="">Tüm Durumlar</option> <option value="Bekliyor">Bekliyor</option> <option value="İşlemde">İşlemde</option> <option value="Tamamlandı">Tamamlandı</option> <option value="Teslim Edildi">Teslim Edildi</option> <option value="İptal">İptal</option> </select>
+   </div><!-- List -->
+   <div class="max-w-6xl mx-auto px-6 pb-8">
+    <div id="record-list"></div>
+    <div id="empty-state" class="hidden text-center py-16 text-[#5a7a94]">
+     <i data-lucide="smartphone" style="width:48px;height:48px;margin:0 auto 12px;display:block"></i>
+     <p class="text-lg font-medium">Henüz kayıt yok</p>
+     <p class="text-sm mt-1">Yeni bir müşteri kaydı ekleyerek başlayın</p>
+    </div>
+   </div><!-- Modal -->
+   <div id="modal" class="hidden fixed inset-0 z-40 flex items-start justify-center pt-8 px-4 overflow-auto" style="background:rgba(0,0,0,0.6)">
+    <div class="bg-[#162a3e] border border-[#1e3a5f] rounded-xl w-full max-w-lg p-6 mb-8 card-enter">
+     <div class="flex justify-between items-center mb-5">
+      <h2 id="modal-title" class="text-lg font-bold text-[#4fc3f7]">Yeni Kayıt</h2><button onclick="closeForm()" class="text-[#7a9bb5] hover:text-[#e0e7ee]"><i data-lucide="x" style="width:20px;height:20px"></i></button>
+     </div>
+     <form id="record-form" onsubmit="handleSubmit(event)" class="space-y-4">
+      <input type="hidden" id="edit-id" value="">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+       <div>
+        <label for="f-name" class="block text-xs text-[#7a9bb5] mb-1">Müşteri Adı</label> <input id="f-name" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee]">
+       </div>
+       <div>
+        <label for="f-phone" class="block text-xs text-[#7a9bb5] mb-1">Telefon Numarası</label> <input id="f-phone" type="tel" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee]">
+       </div>
+       <div>
+        <label for="f-model" class="block text-xs text-[#7a9bb5] mb-1">Telefon Modeli</label> <input id="f-model" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee]">
+       </div>
+       <div>
+        <label for="f-password-type" class="block text-xs text-[#7a9bb5] mb-1">Şifre Türü</label> <select id="f-password-type" onchange="togglePasswordInput()" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee]"> <option value="none">Şifre Yok</option> <option value="pin">PIN Şifresi</option> <option value="pattern">Desen Şifresi</option> <option value="biometric">Biyometrik</option> </select>
+       </div>
+       <div id="password-input-container" class="hidden"><label class="block text-xs text-[#7a9bb5] mb-2">Şifre / Bilgi</label>
+        <div id="pattern-container" class="hidden">
+         <div id="pattern-grid" class="grid grid-cols-3 gap-2 mb-3"></div><button type="button" onclick="resetPattern()" class="w-full bg-[#1e3a5f] hover:bg-[#2a4d73] text-[#e0e7ee] text-xs py-2 rounded-lg transition-colors mb-2">Deseni Sıfırla</button>
+         <p id="pattern-result" class="text-xs text-[#7a9bb5] bg-[#0f1923] border border-[#1e3a5f] rounded-lg p-2">Desen: <span id="pattern-sequence" class="text-[#4fc3f7] font-semibold">-</span></p>
+        </div><input id="f-password" class="hidden w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee]">
+       </div>
+       <div>
+        <label for="f-date" class="block text-xs text-[#7a9bb5] mb-1">Tarih</label> <input id="f-date" type="date" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee]">
+       </div>
+       <div>
+        <label for="f-price" class="block text-xs text-[#7a9bb5] mb-1">Ücret (₺)</label> <input id="f-price" type="text" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee]">
+       </div>
+       <div class="sm:col-span-2">
+        <label for="f-status" class="block text-xs text-[#7a9bb5] mb-1">Durum</label> <select id="f-status" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee]"> <option value="Bekliyor">Bekliyor</option> <option value="İşlemde">İşlemde</option> <option value="Tamamlandı">Tamamlandı</option> <option value="Teslim Edildi">Teslim Edildi</option> <option value="İptal">İptal</option> </select>
+       </div>
+      </div>
+      <div>
+       <label for="f-operation" class="block text-xs text-[#7a9bb5] mb-1">Yapılan İşlem</label> <textarea id="f-operation" rows="2" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee] resize-none"></textarea>
+      </div>
+      <div>
+       <label for="f-notes" class="block text-xs text-[#7a9bb5] mb-1">Notlar</label> <textarea id="f-notes" rows="2" class="w-full bg-[#0f1923] border border-[#1e3a5f] rounded-lg px-3 py-2.5 text-sm text-[#e0e7ee] resize-none"></textarea>
+      </div><!-- File upload -->
+      <div>
+       <label class="block text-xs text-[#7a9bb5] mb-1">Dosya Yükle (Max 2 MB)</label>
+       <div class="relative">
+        <input id="f-file" type="file" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.txt,.zip,.qcn,.nvdata" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleFileSelect()">
+        <div class="bg-[#0f1923] border border-dashed border-[#1e3a5f] rounded-lg p-4 text-center cursor-pointer hover:border-[#4fc3f7] hover:bg-[#1a2635] transition-colors"><i data-lucide="upload" style="width:20px;height:20px;margin:0 auto 6px;display:block;color:#7a9bb5"></i>
+         <p id="file-label" class="text-xs text-[#7a9bb5]">Dosya seçmek için tıklayın</p>
+         <p id="file-name" class="text-xs text-[#4fc3f7] mt-1 hidden"></p>
+        </div>
+       </div>
+      </div>
+      <div class="flex gap-3 pt-2">
+       <button type="submit" id="submit-btn" class="flex-1 bg-[#4fc3f7] hover:bg-[#39b0e4] text-[#0f1923] font-semibold py-2.5 rounded-lg transition-colors">Kaydet</button> <button type="button" onclick="closeForm()" class="px-6 py-2.5 bg-[#1e3a5f] hover:bg-[#2a4d73] text-[#e0e7ee] rounded-lg transition-colors">İptal</button>
+      </div>
+     </form>
+    </div>
+   </div><!-- Delete Confirm -->
+   <div id="delete-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4" style="background:rgba(0,0,0,0.6)">
+    <div class="bg-[#162a3e] border border-[#1e3a5f] rounded-xl p-6 w-full max-w-sm card-enter text-center">
+     <i data-lucide="alert-triangle" class="mx-auto text-red-400 mb-3" style="width:36px;height:36px"></i>
+     <p class="font-semibold mb-1">Kaydı Sil</p>
+     <p class="text-sm text-[#7a9bb5] mb-5">Bu kaydı silmek istediğinize emin misiniz?</p>
+     <div class="flex gap-3">
+      <button onclick="confirmDelete()" id="delete-confirm-btn" class="flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-2.5 rounded-lg transition-colors">Evet, Sil</button> <button onclick="cancelDelete()" class="flex-1 bg-[#1e3a5f] hover:bg-[#2a4d73] text-[#e0e7ee] py-2.5 rounded-lg transition-colors">Vazgeç</button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <script>
+  let allData = [];
+  let deleteTarget = null;
+  let selectedFile = null;
+  let patternSequence = [];
+  let patternActive = false;
+
+  const defaultConfig = {
+    site_title: 'Teknik Servis Takip',
+    subtitle: 'Müşteri ve Cihaz Yönetim Paneli',
+    background_color: '#0f1923',
+    surface_color: '#162a3e',
+    text_color: '#e0e7ee',
+    primary_action_color: '#4fc3f7',
+    secondary_action_color: '#1e3a5f',
+    font_family: 'DM Sans',
+    font_size: 14
+  };
+
+  // Element SDK
+  window.elementSdk.init({
+    defaultConfig,
+    onConfigChange: async (config) => {
+      const c = { ...defaultConfig, ...config };
+      document.getElementById('site-title').textContent = c.site_title;
+      document.getElementById('subtitle').textContent = c.subtitle;
+
+      document.body.style.backgroundColor = c.background_color;
+      document.body.style.color = c.text_color;
+      document.body.style.fontFamily = `${c.font_family}, DM Sans, sans-serif`;
+
+      const baseSize = c.font_size || 14;
+      document.getElementById('site-title').style.fontSize = `${baseSize * 1.7}px`;
+      document.getElementById('subtitle').style.fontSize = `${baseSize * 0.85}px`;
+
+      document.querySelectorAll('.stat-card, .record-card, #modal > div > div, #delete-modal > div').forEach(el => {
+        if (el) el.style.backgroundColor = c.surface_color;
+      });
+    },
+    mapToCapabilities: (config) => {
+      const c = { ...defaultConfig, ...config };
+      const mkColor = (key) => ({
+        get: () => c[key] || defaultConfig[key],
+        set: (v) => { c[key] = v; window.elementSdk.setConfig({ [key]: v }); }
+      });
+      return {
+        recolorables: [
+          mkColor('background_color'),
+          mkColor('surface_color'),
+          mkColor('text_color'),
+          mkColor('primary_action_color'),
+          mkColor('secondary_action_color')
+        ],
+        borderables: [],
+        fontEditable: {
+          get: () => c.font_family || defaultConfig.font_family,
+          set: (v) => { c.font_family = v; window.elementSdk.setConfig({ font_family: v }); }
+        },
+        fontSizeable: {
+          get: () => c.font_size || defaultConfig.font_size,
+          set: (v) => { c.font_size = v; window.elementSdk.setConfig({ font_size: v }); }
+        }
+      };
+    },
+    mapToEditPanelValues: (config) => {
+      const c = { ...defaultConfig, ...config };
+      return new Map([
+        ['site_title', c.site_title],
+        ['subtitle', c.subtitle]
+      ]);
+    }
+  });
+
+  // Data SDK
+  const dataHandler = {
+    onDataChanged(data) {
+      allData = data;
+      updateStats();
+      renderList();
+    }
+  };
+
+  (async () => {
+    const r = await window.dataSdk.init(dataHandler);
+    if (!r.isOk) showToast('Veri bağlantısı kurulamadı', 'error');
+    // Set default date
+    document.getElementById('f-date').valueAsDate = new Date();
+    lucide.createIcons();
+  })();
+
+  function togglePasswordInput() {
+    const type = document.getElementById('f-password-type').value;
+    const container = document.getElementById('password-input-container');
+    const patternContainer = document.getElementById('pattern-container');
+    const input = document.getElementById('f-password');
+    
+    if (type === 'none') {
+      container.classList.add('hidden');
+      input.value = '';
+      patternActive = false;
+    } else if (type === 'pattern') {
+      container.classList.remove('hidden');
+      patternContainer.classList.remove('hidden');
+      input.classList.add('hidden');
+      patternActive = true;
+      initPattern();
+    } else {
+      container.classList.remove('hidden');
+      patternContainer.classList.add('hidden');
+      input.classList.remove('hidden');
+      input.placeholder = type === 'pin' ? 'PIN numarası' : 'Şifre bilgisi';
+      patternActive = false;
+    }
+  }
+
+  function initPattern() {
+    const grid = document.getElementById('pattern-grid');
+    grid.innerHTML = '';
+    patternSequence = [];
+    for (let i = 1; i <= 9; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'w-12 h-12 bg-[#0f1923] border border-[#1e3a5f] rounded-lg hover:border-[#4fc3f7] hover:bg-[#1a2635] transition-all cursor-pointer font-semibold text-[#4fc3f7] flex items-center justify-center';
+      btn.textContent = i;
+      btn.dataset.node = i;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        selectPatternNode(i);
+      });
+      grid.appendChild(btn);
+    }
+  }
+
+  function selectPatternNode(num) {
+    if (patternSequence.includes(num)) return;
+    patternSequence.push(num);
+    const btn = document.querySelector(`[data-node="${num}"]`);
+    if (btn) {
+      btn.classList.add('bg-[#4fc3f7]', 'text-[#0f1923]', 'border-[#4fc3f7]');
+    }
+    document.getElementById('pattern-sequence').textContent = patternSequence.join(' → ');
+    document.getElementById('f-password').value = patternSequence.join('-');
+  }
+
+  function resetPattern() {
+    patternSequence = [];
+    document.querySelectorAll('#pattern-grid button').forEach(btn => {
+      btn.classList.remove('bg-[#4fc3f7] text-[#0f1923] border-[#4fc3f7]');
+    });
+    document.getElementById('pattern-sequence').textContent = '-';
+    document.getElementById('f-password').value = '';
+  }
+
+  function handleFileSelect() {
+    const fileInput = document.getElementById('f-file');
+    const file = fileInput.files[0];
+    const fileNameEl = document.getElementById('file-name');
+    const fileLabelEl = document.getElementById('file-label');
+
+    if (!file) {
+      selectedFile = null;
+      fileNameEl.classList.add('hidden');
+      fileLabelEl.textContent = 'Dosya seçmek için tıklayın';
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Dosya boyutu 2 MB\'dan fazla olamaz!', 'error');
+      fileInput.value = '';
+      selectedFile = null;
+      fileNameEl.classList.add('hidden');
+      fileLabelEl.textContent = 'Dosya seçmek için tıklayın';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      selectedFile = {
+        name: file.name,
+        size: file.size,
+        data: e.target.result
+      };
+      fileNameEl.textContent = '✓ ' + file.name;
+      fileNameEl.classList.remove('hidden');
+      fileLabelEl.textContent = 'Dosya seçmek için tıklayın';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function updateStats() {
+    document.getElementById('stat-total').textContent = allData.length;
+    document.getElementById('stat-waiting').textContent = allData.filter(d => d.status === 'Bekliyor' || d.status === 'İşlemde').length;
+    document.getElementById('stat-done').textContent = allData.filter(d => d.status === 'Tamamlandı' || d.status === 'Teslim Edildi').length;
+    document.getElementById('stat-cancel').textContent = allData.filter(d => d.status === 'İptal').length;
+  }
+
+  function getFiltered() {
+    const q = document.getElementById('search-input').value.toLowerCase();
+    const s = document.getElementById('filter-status').value;
+    return allData.filter(d => {
+      const matchQ = !q || (d.customer_name || '').toLowerCase().includes(q) || (d.phone_model || '').toLowerCase().includes(q) || (d.phone_number || '').includes(q);
+      const matchS = !s || d.status === s;
+      return matchQ && matchS;
+    });
+  }
+
+  const statusColors = {
+    'Bekliyor': 'bg-yellow-400/20 text-yellow-300',
+    'İşlemde': 'bg-blue-400/20 text-blue-300',
+    'Tamamlandı': 'bg-emerald-400/20 text-emerald-300',
+    'Teslim Edildi': 'bg-green-400/20 text-green-300',
+    'İptal': 'bg-red-400/20 text-red-300'
+  };
+
+  function renderList() {
+    const list = document.getElementById('record-list');
+    const empty = document.getElementById('empty-state');
+    const filtered = getFiltered();
+
+    if (filtered.length === 0) {
+      list.innerHTML = '';
+      empty.classList.remove('hidden');
+      return;
+    }
+    empty.classList.add('hidden');
+
+    const existing = new Map([...list.children].map(el => [el.dataset.id, el]));
+    const fragment = document.createDocumentFragment();
+
+    filtered.sort((a, b) => (b.date || '').localeCompare(a.date || '')).forEach(rec => {
+      let el = existing.get(rec.__backendId);
+      if (el) {
+        updateCard(el, rec);
+        existing.delete(rec.__backendId);
+      } else {
+        el = createCard(rec);
+      }
+      fragment.appendChild(el);
+    });
+
+    existing.forEach(el => el.remove());
+    list.innerHTML = '';
+    list.appendChild(fragment);
+    lucide.createIcons();
+  }
+
+  function createCard(rec) {
+    const div = document.createElement('div');
+    div.dataset.id = rec.__backendId;
+    div.className = 'bg-[#162a3e] border border-[#1e3a5f] rounded-xl p-4 mb-3 card-enter';
+    updateCard(div, rec);
+    return div;
+  }
+
+  function updateCard(el, rec) {
+    const sc = statusColors[rec.status] || 'bg-gray-400/20 text-gray-300';
+    let fileInfo = '';
+    if (rec.file_name) {
+      fileInfo = `<div class="mt-2 flex items-center gap-2 text-xs text-[#4fc3f7] border-t border-[#1e3a5f] pt-2"><i data-lucide="file" style="width:14px;height:14px"></i> ${esc(rec.file_name)} (${formatBytes(parseInt(rec.file_size) || 0)})</div>`;
+    }
+    
+    el.innerHTML = `
+      <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-bold text-[#e0e7ee]">${esc(rec.customer_name)}</span>
+            <span class="text-xs px-2 py-0.5 rounded-full ${sc}">${esc(rec.status)}</span>
+          </div>
+          <p class="text-xs text-[#7a9bb5] mt-1">${esc(rec.phone_model)}${rec.phone_number ? ' • ' + esc(rec.phone_number) : ''}</p>
+        </div>
+        <div class="flex gap-1 shrink-0">
+          <button onclick="editRecord('${rec.__backendId}')" class="p-2 rounded-lg hover:bg-[#1e3a5f] text-[#7a9bb5] hover:text-[#4fc3f7] transition-colors" aria-label="Düzenle"><i data-lucide="edit" style="width:16px;height:16px"></i></button>
+          <button onclick="requestDelete('${rec.__backendId}')" class="p-2 rounded-lg hover:bg-[#1e3a5f] text-[#7a9bb5] hover:text-red-400 transition-colors" aria-label="Sil"><i data-lucide="trash-2" style="width:16px;height:16px"></i></button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div><span class="text-[#5a7a94]">İşlem:</span> <span class="text-[#b0c4d8]">${esc(rec.operation)}</span></div>
+        <div><span class="text-[#5a7a94]">Tarih:</span> <span class="text-[#b0c4d8]">${esc(rec.date)}</span></div>
+        <div><span class="text-[#5a7a94]">Ücret:</span> <span class="text-[#b0c4d8]">${rec.price ? esc(rec.price) + ' ₺' : '-'}</span></div>
+        <div><span class="text-[#5a7a94]">Şifre:</span> <span class="text-[#b0c4d8]">${rec.password_type && rec.password_type !== 'none' ? esc(rec.password_type) : '-'}</span></div>
+      </div>
+      ${rec.phone_password ? `<div class="text-xs text-[#5a7a94] border-t border-[#1e3a5f] pt-2 mt-2">🔐 ${esc(rec.phone_password)}</div>` : ''}
+      ${rec.notes ? `<p class="text-xs text-[#5a7a94] mt-2 border-t border-[#1e3a5f] pt-2">📝 ${esc(rec.notes)}</p>` : ''}
+      ${fileInfo}
+    `;
+  }
+
+  function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  }
+
+  function esc(s) { if (!s) return ''; const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+  function openForm(rec) {
+    selectedFile = null;
+    patternSequence = [];
+    patternActive = false;
+    document.getElementById('f-file').value = '';
+    document.getElementById('file-name').classList.add('hidden');
+    document.getElementById('file-label').textContent = 'Dosya seçmek için tıklayın';
+    
+    document.getElementById('modal').classList.remove('hidden');
+    document.getElementById('modal-title').textContent = rec ? 'Kaydı Düzenle' : 'Yeni Kayıt';
+    document.getElementById('edit-id').value = rec ? rec.__backendId : '';
+    document.getElementById('f-name').value = rec ? rec.customer_name || '' : '';
+    document.getElementById('f-phone').value = rec ? rec.phone_number || '' : '';
+    document.getElementById('f-model').value = rec ? rec.phone_model || '' : '';
+    document.getElementById('f-password-type').value = rec ? rec.password_type || 'none' : 'none';
+    document.getElementById('f-password').value = rec ? rec.phone_password || '' : '';
+    document.getElementById('f-operation').value = rec ? rec.operation || '' : '';
+    document.getElementById('f-price').value = rec ? rec.price || '' : '';
+    document.getElementById('f-status').value = rec ? rec.status || 'Bekliyor' : 'Bekliyor';
+    document.getElementById('f-date').value = rec ? rec.date || '' : new Date().toISOString().split('T')[0];
+    document.getElementById('f-notes').value = rec ? rec.notes || '' : '';
+    
+    togglePasswordInput();
+    lucide.createIcons();
+  }
+
+  function closeForm() { document.getElementById('modal').classList.add('hidden'); }
+
+  function editRecord(id) {
+    const rec = allData.find(d => d.__backendId === id);
+    if (rec) openForm(rec);
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = true; btn.textContent = 'Kaydediliyor...';
+
+    const data = {
+      customer_name: document.getElementById('f-name').value.trim(),
+      phone_number: document.getElementById('f-phone').value.trim(),
+      phone_model: document.getElementById('f-model').value.trim(),
+      password_type: document.getElementById('f-password-type').value,
+      phone_password: document.getElementById('f-password').value.trim(),
+      operation: document.getElementById('f-operation').value.trim(),
+      price: document.getElementById('f-price').value.trim(),
+      status: document.getElementById('f-status').value,
+      date: document.getElementById('f-date').value,
+      notes: document.getElementById('f-notes').value.trim(),
+      file_name: selectedFile ? selectedFile.name : '',
+      file_size: selectedFile ? String(selectedFile.size) : ''
+    };
+
+    const editId = document.getElementById('edit-id').value;
+    let result;
+
+    if (editId) {
+      const existing = allData.find(d => d.__backendId === editId);
+      if (existing) result = await window.dataSdk.update({ ...existing, ...data });
+    } else {
+      if (allData.length >= 999) {
+        showToast('Maksimum 999 kayıt sınırına ulaşıldı!', 'error');
+        btn.disabled = false; btn.textContent = 'Kaydet';
+        return;
+      }
+      result = await window.dataSdk.create(data);
+    }
+
+    if (result && result.isOk) {
+      showToast(editId ? 'Kayıt güncellendi' : 'Kayıt eklendi', 'success');
+      closeForm();
+    } else {
+      showToast('Bir hata oluştu', 'error');
+    }
+    btn.disabled = false; btn.textContent = 'Kaydet';
+  }
+
+  function requestDelete(id) {
+    deleteTarget = allData.find(d => d.__backendId === id);
+    if (deleteTarget) document.getElementById('delete-modal').classList.remove('hidden');
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const btn = document.getElementById('delete-confirm-btn');
+    btn.disabled = true; btn.textContent = 'Siliniyor...';
+    const r = await window.dataSdk.delete(deleteTarget);
+    if (r.isOk) showToast('Kayıt silindi', 'success');
+    else showToast('Silme hatası', 'error');
+    btn.disabled = false; btn.textContent = 'Evet, Sil';
+    deleteTarget = null;
+    document.getElementById('delete-modal').classList.add('hidden');
+  }
+
+  function cancelDelete() {
+    deleteTarget = null;
+    document.getElementById('delete-modal').classList.add('hidden');
+  }
+
+  function showToast(msg, type) {
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = `toast px-4 py-3 rounded-lg mb-2 text-sm font-medium ${type === 'error' ? 'bg-red-500/90 text-white' : 'bg-emerald-500/90 text-white'}`;
+    t.textContent = msg;
+    c.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+  }
+</script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9edc700256fe68a3',t:'MTc3NjQzOTQ3NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
